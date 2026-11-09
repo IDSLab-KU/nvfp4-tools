@@ -59,3 +59,25 @@ def test_mxfp4_power_of_two_scales():
     amax = x.reshape(4, 2, 32).abs().amax(-1, keepdim=True)
     scale = torch.exp2(torch.floor(torch.log2(amax)) - 2)
     assert torch.isin((y / scale).abs(), GRID).all()
+
+
+@pytest.mark.skipif(not REF.exists(), reason="run tools/make_modelopt_ref.py first")
+@pytest.mark.parametrize("case", ["gauss", "heavy_tail", "outlier_rows", "zero_blocks", "ties", "bf16_like"])
+def test_bit_exact_vs_modelopt(case):
+    r = torch.load(REF)[case]
+    _, s, gs, _ = nvfp4_scales(r["x"])
+    assert torch.equal(gs.reshape(()), r["global_scale"].reshape(())), (gs, r["global_scale"])
+    assert torch.equal(s.reshape(-1), r["block_scale"].reshape(-1))
+    y = nvfp4_fake(r["x"])
+    assert torch.equal(y, r["deq"]), (y - r["deq"]).abs().max()
+
+
+FOS_REF = Path(__file__).parent / "fouroversix_ref.pt"
+
+
+@pytest.mark.skipif(not FOS_REF.exists(), reason="run tools/make_fouroversix_ref.py first")
+@pytest.mark.parametrize("case", ["gauss", "heavy_tail", "outlier_rows", "zero_blocks", "bf16_like"])
+def test_four_over_six_bit_exact_vs_official(case):
+    r = torch.load(FOS_REF)[case]
+    y = nvfp4_fake_4over6(r["x"])
+    assert torch.equal(y, r["deq"]), (y - r["deq"]).abs().max()
